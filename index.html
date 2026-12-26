@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="Indonesia statutory overtime (Lembur) calculator using the 1/173 monthly wage hourly base under PP No. 35/2021 for 5-day and 6-day workweeks.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ID Lembur Overtime (1/173)">
+  <meta property="og:description" content="Calculate Indonesia statutory overtime (Lembur) using the 1/173 hourly base: weekday 1.5x/2x and rest/holiday 2x/3x/4x for 5-day and 6-day schedules.">
+  <title>ID Lembur Overtime (1/173)</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <div class="title-row">
+          <strong id="appTitle">ID Lembur Overtime (1/173)</strong>
+          <span class="region-badge" data-text="regionBadge">ID Only</span>
+        </div>
+        <span class="ver-wrap" dir="ltr">
+          <small id="version"></small>
+          <small class="beta-tag">· Beta</small>
+          <small class="byline">by TaiOne</small>
+        </span>
+      </div>
+      <div class="top-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <section class="card hero-card" aria-live="polite">
+      <div class="hero-head">
+        <span class="label" data-text="heroLabel">Estimated overtime pay</span>
+        <span id="statusPill" class="status-pill" data-status="normal">Workday · 1.5× / 2×</span>
+      </div>
+      <div class="hero-metric">
+        <output id="totalPayValue" dir="ltr">Rp 0</output>
+        <span id="totalPointsText" class="sub-metric"></span>
+      </div>
+      <div class="hero-foot">
+        <span class="muted">
+          <span data-text="hourlyBaseLabel">1/173 hourly base</span>:
+          <strong id="hourlyBaseValue" class="num" dir="ltr">Rp 0</strong>
+        </span>
+        <strong id="wageShareText" class="num accent-text" dir="ltr">+0.0%</strong>
+      </div>
+    </section>
+
+    <section class="card controls-card">
+      <div class="field">
+        <span class="label" data-text="scheduleLabel">Company workweek schedule</span>
+        <div class="mode-row" role="group">
+          <button type="button" class="mode-btn" data-schedule="5day" data-text="sched5day">5 Days / wk (8h/day · 40h)</button>
+          <button type="button" class="mode-btn" data-schedule="6day" data-text="sched6day">6 Days / wk (7h/day · 40h)</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label" data-text="dayTypeLabel">Overtime day type</span>
+        <div class="day-grid" role="group">
+          <button type="button" class="seg-btn" data-day="workday">
+            <strong data-text="dayWorkday">Workday</strong>
+            <small data-text="dayWorkdaySub">1.5× · 2×</small>
+          </button>
+          <button type="button" class="seg-btn" data-day="holiday">
+            <strong data-text="dayHoliday">Rest / Holiday</strong>
+            <small data-text="dayHolidaySub">2× · 3× · 4×</small>
+          </button>
+          <button type="button" class="seg-btn" data-day="shortest">
+            <strong data-text="dayShortest">Shortest Day</strong>
+            <small data-text="dayShortestSub">6-day (5h)</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="num-grid">
+        <div class="field">
+          <label for="wage" class="label" data-text="wageLabel">Monthly wage (IDR)</label>
+          <div class="stepper">
+            <button id="wageDown" type="button" aria-label="-250k">−250k</button>
+            <input id="wage" type="number" inputmode="numeric" min="100000" max="500000000" step="50000" value="5500000">
+            <button id="wageUp" type="button" aria-label="+250k">+250k</button>
+          </div>
+          <small id="wageBasisNote" class="muted" data-text="basisNote100">Basis: 100% Fixed Wage</small>
+        </div>
+
+        <div class="field">
+          <label for="hours" class="label" data-text="hoursLabel">Overtime duration</label>
+          <div class="stepper">
+            <button id="hoursDown" type="button" aria-label="-0.5">−0.5</button>
+            <input id="hours" type="number" inputmode="decimal" min="0" max="24" step="0.5" value="3">
+            <button id="hoursUp" type="button" aria-label="+0.5">+0.5</button>
+          </div>
+          <input id="hoursRange" type="range" min="0" max="12" step="0.5" value="3" aria-label="Overtime hours slider">
+          <div class="pill-row" role="group" aria-label="Quick overtime hours">
+            <button type="button" class="pill-sm" data-preset="1">1h</button>
+            <button type="button" class="pill-sm" data-preset="2">2h</button>
+            <button type="button" class="pill-sm" data-preset="3">3h</button>
+            <button type="button" class="pill-sm" data-preset="4">4h</button>
+            <button type="button" class="pill-sm" data-preset="8">8h</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <h2 class="chart-title" data-text="chartTitle">Hourly Multiplier Breakdown</h2>
+        <div class="legend" dir="ltr">
+          <span class="leg-item"><i class="swatch swatch-15"></i>1.5×</span>
+          <span class="leg-item"><i class="swatch swatch-20"></i>2×</span>
+          <span class="leg-item"><i class="swatch swatch-30"></i>3×</span>
+          <span class="leg-item"><i class="swatch swatch-40"></i>4×</span>
+        </div>
+      </div>
+
+      <div class="svg-wrap">
+        <svg id="lemburSvg" viewBox="0 0 640 164" role="img" aria-label="Hourly overtime multiplier chart"></svg>
+      </div>
+
+      <div id="tierGrid" class="breakdown-grid"></div>
+
+      <div class="action-row">
+        <button id="copySummary" type="button" class="btn-secondary">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span data-text="copySummary">Copy summary</span>
+        </button>
+        <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
+      </div>
+      <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help &amp; Rules</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <button id="share" type="button" data-text="share">Share</button>
+
+    <section class="help-section">
+      <h3 data-text="basisHeading">Wage Calculation Basis (Pasal 32)</h3>
+      <div class="rule-list" role="group">
+        <button type="button" class="rule-btn" data-basis="100" data-text="basisBtn100">100% Fixed Wage</button>
+        <button type="button" class="rule-btn" data-basis="75" data-text="basisBtn75">75% Combined Rule</button>
+      </div>
+      <p data-text="basisRuleNote"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="regionHeading">Applicable Region &amp; Legal Reference (2025–2026)</h3>
+      <p data-text="regionNotice"></p>
+    </section>
+
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="id-lembur-calc.html">
+      <span data-text="download">Download offline HTML</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Version history</summary>
+      <div class="current-version"><span data-text="pastCurrent">Current version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Show all versions</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=id-lembur-calc&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+      </div>
+    </footer>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="undoBtn" type="button" hidden data-text="undo">Undo</button>
+  </div>
+</body>
+</html>
