@@ -45,3 +45,11 @@ node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs id-lembur-calc
 ## 已知限制與下一步
 - 本試算聚焦法定加班費總額與倍率分層，未含 PPh 21 所得稅扣繳或公司優於法規之特別津貼。
 - 待 **GH 發布員** 建倉推送與公開目錄上架；日後若要拿掉 `Beta` 轉正式版，須先補齊 5 角色黑盒假人驗貨（Persona QA）並依正式版規範評估補齊 18 語系 UI。
+
+## GitHub 發布紀錄（GH 發布員）
+- **發布時間**：2026-12-27T01:28:54.115Z
+- **GitHub 儲存庫**：https://github.com/peterkuo/id-lembur-calc（Public，分支 `main`）
+- **Pages 來源**：`main` 根目錄（`/`）
+- **正式網址**：https://peterkuo.github.io/id-lembur-calc/
+- **發布版號**：v001
+- **公關佇列**：已透過 `publish-app.mjs id-lembur-calc --sync --queue` 投遞至 `webApps` 待合批收錄。
