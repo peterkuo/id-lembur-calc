@@ -1,5 +1,18 @@
 'use strict';
 
+const {
+  DEFAULT_WAGE,
+  MIN_WAGE,
+  MAX_WAGE,
+  MAX_HOURS,
+  LAW_META,
+  normalizeConfig,
+  rateForHourIndex,
+  checkReviewNotice,
+  evaluateStrict,
+  computeLembur
+} = globalThis.IdLemburCalc;
+
 const el = id => document.getElementById(id);
 const storageKey = 'id-lembur-calc.language';
 const stateKey = 'id-lembur-calc.state.v1';
@@ -19,6 +32,10 @@ const DEFAULT_STATE = Object.freeze({
 });
 
 let state = loadState();
+let draft = {
+  wage: String(state.monthlyWage),
+  hours: String(state.overtimeHours)
+};
 let lastUndoSnapshot = null;
 let toastTimer = 0;
 
@@ -53,7 +70,7 @@ function loadState() {
     const raw = localStorage.getItem(stateKey);
     if (!raw) return normalizeConfig(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return normalizeConfig(DEFAULT_STATE);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return normalizeConfig(DEFAULT_STATE);
     return normalizeConfig(parsed);
   } catch {
     return normalizeConfig(DEFAULT_STATE);
@@ -184,7 +201,28 @@ const RATE_COLORS = {
   4: '#a63429'
 };
 
-function renderChart(result) {
+function buildChartBlocks(config, hoursValue, statutoryDailyCap) {
+  const baseMaxChart = config.dayType === 'workday'
+    ? 6
+    : config.dayType === 'shortest'
+      ? 9
+      : config.schedule === '5day' ? 12 : 11;
+  const chartHours = Math.min(MAX_HOURS, Math.max(baseMaxChart, Math.ceil(hoursValue || 0)));
+  const blocks = [];
+  for (let i = 1; i <= chartHours; i++) {
+    const rate = rateForHourIndex(i, config);
+    const filledFraction = Math.min(1, Math.max(0, hoursValue - (i - 1)));
+    blocks.push({
+      hour: i,
+      rate,
+      filledFraction,
+      isOverCap: i > statutoryDailyCap
+    });
+  }
+  return blocks;
+}
+
+function renderChart(blocks) {
   const svg = el('lemburSvg');
   if (!svg) return;
   const W = 640;
@@ -193,7 +231,6 @@ function renderChart(result) {
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  const blocks = result.hourBlocks;
   const count = blocks.length;
   const maxRate = 4;
   const slotW = plotW / count;
@@ -202,7 +239,6 @@ function renderChart(result) {
 
   const nodes = [];
 
-  // Horizontal multiplier gridlines
   for (const r of [1, 2, 3, 4]) {
     const y = pad.top + (1 - r / maxRate) * plotH;
     nodes.push(svgEl('line', {
@@ -222,7 +258,6 @@ function renderChart(result) {
     const y = pad.top + plotH - h;
     const color = RATE_COLORS[b.rate] || '#2f5746';
 
-    // Outline slot up to tier height
     nodes.push(svgEl('rect', {
       x, y, width: barW, height: h, rx: 4,
       fill: b.isOverCap ? '#faf0ee' : '#f1efe6',
@@ -231,7 +266,6 @@ function renderChart(result) {
       'stroke-dasharray': b.isOverCap ? '3 2' : 'none'
     }));
 
-    // Filled fraction
     if (b.filledFraction > 0) {
       const fillW = barW * b.filledFraction;
       nodes.push(svgEl('rect', {
@@ -240,7 +274,6 @@ function renderChart(result) {
       }));
     }
 
-    // Hour label
     if (count <= 14 || b.hour === 1 || b.hour % 2 === 0 || b.hour === count) {
       nodes.push(svgEl('text', {
         x: x + barW / 2, y: H - 7,
@@ -255,6 +288,10 @@ function renderChart(result) {
 function renderTiers(result, t) {
   const grid = el('tierGrid');
   if (!grid) return;
+  if (!result) {
+    grid.replaceChildren();
+    return;
+  }
   const cells = [];
   for (const tier of result.tiers) {
     const cell = document.createElement('div');
@@ -274,30 +311,111 @@ function renderTiers(result, t) {
   grid.replaceChildren(...cells);
 }
 
+function renderReviewBanner(reviewNotice, t) {
+  const banner = el('lawReviewNotice');
+  if (!banner) return;
+  if (reviewNotice && reviewNotice.due) {
+    banner.textContent = t.lawReviewBanner.replace('{date}', LAW_META.reviewDue);
+    banner.hidden = false;
+  } else {
+    banner.textContent = '';
+    banner.hidden = true;
+  }
+}
+
+function setFieldError(inputId, errorId, message) {
+  const input = el(inputId);
+  const errEl = el(errorId);
+  const field = input ? input.closest('.field') : null;
+  if (errEl) {
+    errEl.textContent = message || '';
+    errEl.hidden = !message;
+  }
+  if (field) {
+    field.classList.toggle('has-error', Boolean(message));
+  }
+  if (input) {
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+}
+
 function render() {
   const t = messages[currentLang()];
-  const result = computeLembur(state);
-  state = result.config;
+  const reviewNotice = checkReviewNotice(new Date());
+  renderReviewBanner(reviewNotice, t);
 
+  const strict = evaluateStrict({
+    monthlyWageIdr: draft.wage,
+    dayType: state.dayType,
+    workWeekDays: state.schedule === '6day' ? '6' : '5',
+    wageBasis: state.wageBasis,
+    hours: draft.hours
+  });
+
+  const copyBtn = el('copySummary');
   const pill = el('statusPill');
-  if (result.overCap) {
-    pill.dataset.status = 'warn';
-    pill.textContent = t.statusOverCap.replace('{cap}', String(result.statutoryDailyCap));
-  } else {
-    pill.dataset.status = 'normal';
-    pill.textContent = state.dayType === 'workday'
-      ? t.statusWorkday
-      : state.dayType === 'shortest'
-        ? t.statusShortest
-        : t.statusHoliday;
-  }
 
-  el('totalPayValue').textContent = formatRupiah(result.totalPay);
-  el('totalPointsText').textContent = t.pointsApprox
-    .replace('{pts}', formatHoursNum(result.totalPoints))
-    .replace('{hrs}', formatHoursNum(state.overtimeHours));
-  el('hourlyBaseValue').textContent = formatRupiah(result.hourlyBase);
-  el('wageShareText').textContent = t.wageShareLabel.replace('{pct}', result.wageSharePct.toFixed(1));
+  if (!strict.ok) {
+    setFieldError('wage', 'wageError', strict.errorField === 'monthlyWageIdr' ? t.wageInvalid : '');
+    setFieldError('hours', 'hoursError', strict.errorField === 'hours' ? t.hoursInvalid : '');
+    pill.dataset.status = 'warn';
+    pill.textContent = t.invalidStatus;
+    el('totalPayValue').textContent = '—';
+    el('totalPayValue').dataset.retracted = 'true';
+    el('totalPointsText').textContent = t.retractedNote;
+    el('hourlyBaseValue').textContent = '—';
+    el('wageShareText').textContent = '—';
+    if (copyBtn) copyBtn.disabled = true;
+    renderChart(buildChartBlocks(state, 0, state.dayType === 'workday' ? 4 : state.dayType === 'shortest' ? 9 : state.schedule === '5day' ? 12 : 11));
+    renderTiers(null, t);
+  } else {
+    setFieldError('wage', 'wageError', '');
+    setFieldError('hours', 'hoursError', '');
+    const wageNum = Number(draft.wage);
+    const hoursNum = Number(draft.hours);
+    const result = computeLembur({
+      monthlyWage: wageNum,
+      overtimeHours: hoursNum,
+      schedule: strict.outputs.effectiveSchedule,
+      dayType: state.dayType,
+      wageBasis: state.wageBasis
+    });
+    if (wageNum >= MIN_WAGE) {
+      state = result.config;
+    } else {
+      state = {
+        ...state,
+        overtimeHours: Math.round(Math.min(MAX_HOURS, Math.max(0, hoursNum)) * 100) / 100,
+        schedule: strict.outputs.effectiveSchedule
+      };
+    }
+
+    if (result.overCap) {
+      pill.dataset.status = 'warn';
+      pill.textContent = t.statusOverCap.replace('{cap}', String(result.statutoryDailyCap));
+    } else {
+      pill.dataset.status = 'normal';
+      pill.textContent = state.dayType === 'workday'
+        ? t.statusWorkday
+        : state.dayType === 'shortest'
+          ? t.statusShortest
+          : t.statusHoliday;
+    }
+
+    el('totalPayValue').textContent = formatRupiah(result.totalPay);
+    delete el('totalPayValue').dataset.retracted;
+    el('totalPointsText').textContent = t.pointsApprox
+      .replace('{pts}', formatHoursNum(result.totalPoints))
+      .replace('{hrs}', formatHoursNum(hoursNum));
+    el('hourlyBaseValue').textContent = formatRupiah(result.hourlyBase);
+    el('wageShareText').textContent = t.wageShareLabel.replace('{pct}', result.wageSharePct.toFixed(1));
+    if (copyBtn) copyBtn.disabled = false;
+
+    syncAmountRange(el('hoursRange'), Math.min(MAX_HOURS, Math.max(0, hoursNum)), 0, 12, 0.5);
+    renderChart(result.hourBlocks);
+    renderTiers(result, t);
+  }
 
   const basisNote = el('wageBasisNote');
   if (basisNote) {
@@ -315,17 +433,13 @@ function render() {
     btn.setAttribute('aria-pressed', String(btn.dataset.basis === state.wageBasis));
   }
   for (const btn of document.querySelectorAll('[data-preset]')) {
-    btn.setAttribute('aria-pressed', String(Number(btn.dataset.preset) === state.overtimeHours));
+    btn.setAttribute('aria-pressed', String(strict.ok && Number(btn.dataset.preset) === Number(draft.hours)));
   }
 
   const wageInput = el('wage');
-  if (document.activeElement !== wageInput) wageInput.value = String(state.monthlyWage);
+  if (document.activeElement !== wageInput) wageInput.value = draft.wage;
   const hoursInput = el('hours');
-  if (document.activeElement !== hoursInput) hoursInput.value = String(state.overtimeHours);
-  el('hoursRange').value = String(Math.min(12, state.overtimeHours));
-
-  renderChart(result);
-  renderTiers(result, t);
+  if (document.activeElement !== hoursInput) hoursInput.value = draft.hours;
 }
 
 for (const btn of document.querySelectorAll('[data-schedule]')) {
@@ -358,39 +472,84 @@ for (const btn of document.querySelectorAll('[data-basis]')) {
 
 for (const btn of document.querySelectorAll('[data-preset]')) {
   btn.onclick = () => {
-    state = normalizeConfig({ ...state, overtimeHours: Number(btn.dataset.preset) });
+    const next = Number(btn.dataset.preset);
+    state = normalizeConfig({ ...state, overtimeHours: next });
+    draft.hours = String(state.overtimeHours);
     saveState();
     render();
   };
 }
 
 function updateWage(next) {
-  state = normalizeConfig({ ...state, monthlyWage: next });
-  saveState();
+  const clamped = Math.round(Math.min(MAX_WAGE, Math.max(0, next)));
+  draft.wage = String(clamped);
+  if (clamped >= MIN_WAGE) {
+    state = normalizeConfig({ ...state, monthlyWage: clamped });
+    saveState();
+  }
   render();
 }
 
-el('wageDown').onclick = () => updateWage(state.monthlyWage - 250000);
-el('wageUp').onclick = () => updateWage(state.monthlyWage + 250000);
-el('wage').oninput = () => {
-  const v = Number(el('wage').value);
-  if (Number.isFinite(v) && v >= MIN_WAGE) updateWage(v);
+el('wageDown').onclick = () => {
+  const cur = Number.isFinite(Number(draft.wage)) && draft.wage.trim() !== '' ? Number(draft.wage) : state.monthlyWage;
+  updateWage(Math.max(MIN_WAGE, cur - 250000));
 };
-el('wage').onblur = () => { el('wage').value = String(state.monthlyWage); };
+el('wageUp').onclick = () => {
+  const cur = Number.isFinite(Number(draft.wage)) && draft.wage.trim() !== '' ? Number(draft.wage) : state.monthlyWage;
+  updateWage(Math.min(MAX_WAGE, cur + 250000));
+};
+el('wage').oninput = () => {
+  draft.wage = el('wage').value;
+  const check = evaluateStrict({
+    monthlyWageIdr: draft.wage,
+    dayType: state.dayType,
+    workWeekDays: state.schedule === '6day' ? '6' : '5',
+    wageBasis: state.wageBasis,
+    hours: String(state.overtimeHours)
+  });
+  if (check.ok && Number(draft.wage) >= MIN_WAGE) {
+    state = normalizeConfig({ ...state, monthlyWage: Number(draft.wage) });
+    saveState();
+  }
+  render();
+};
+el('wage').onblur = () => {
+  el('wage').value = draft.wage;
+};
 
 function updateHours(next) {
   state = normalizeConfig({ ...state, overtimeHours: next });
+  draft.hours = String(state.overtimeHours);
   saveState();
   render();
 }
 
-el('hoursDown').onclick = () => updateHours(state.overtimeHours - 0.5);
-el('hoursUp').onclick = () => updateHours(state.overtimeHours + 0.5);
-el('hours').oninput = () => {
-  const v = Number(el('hours').value);
-  if (Number.isFinite(v) && v >= 0) updateHours(v);
+el('hoursDown').onclick = () => {
+  const cur = Number.isFinite(Number(draft.hours)) && draft.hours.trim() !== '' ? Number(draft.hours) : state.overtimeHours;
+  updateHours(cur - 0.5);
 };
-el('hours').onblur = () => { el('hours').value = String(state.overtimeHours); };
+el('hoursUp').onclick = () => {
+  const cur = Number.isFinite(Number(draft.hours)) && draft.hours.trim() !== '' ? Number(draft.hours) : state.overtimeHours;
+  updateHours(cur + 0.5);
+};
+el('hours').oninput = () => {
+  draft.hours = el('hours').value;
+  const check = evaluateStrict({
+    monthlyWageIdr: String(state.monthlyWage),
+    dayType: state.dayType,
+    workWeekDays: state.schedule === '6day' ? '6' : '5',
+    wageBasis: state.wageBasis,
+    hours: draft.hours
+  });
+  if (check.ok) {
+    state = normalizeConfig({ ...state, overtimeHours: Number(draft.hours) });
+    saveState();
+  }
+  render();
+};
+el('hours').onblur = () => {
+  el('hours').value = draft.hours;
+};
 el('hoursRange').oninput = () => updateHours(Number(el('hoursRange').value));
 
 el('lemburSvg').addEventListener('pointerdown', e => {
@@ -408,7 +567,21 @@ el('lemburSvg').addEventListener('pointerdown', e => {
 
 el('copySummary').onclick = async () => {
   const t = messages[currentLang()];
-  const res = computeLembur(state);
+  const strict = evaluateStrict({
+    monthlyWageIdr: draft.wage,
+    dayType: state.dayType,
+    workWeekDays: state.schedule === '6day' ? '6' : '5',
+    wageBasis: state.wageBasis,
+    hours: draft.hours
+  });
+  if (!strict.ok) return;
+  const res = computeLembur({
+    monthlyWage: Number(draft.wage),
+    overtimeHours: Number(draft.hours),
+    schedule: strict.outputs.effectiveSchedule,
+    dayType: state.dayType,
+    wageBasis: state.wageBasis
+  });
   const schedLabel = state.schedule === '5day' ? t.sched5day : t.sched6day;
   const dayLabel = state.dayType === 'workday'
     ? t.dayWorkday
@@ -418,9 +591,9 @@ el('copySummary').onclick = async () => {
     .replace('{schedule}', schedLabel)
     .replace('{day}', dayLabel)
     .replace('{basis}', basisLabel)
-    .replace('{wage}', Math.round(state.monthlyWage).toLocaleString('id-ID'))
+    .replace('{wage}', Math.round(Number(draft.wage)).toLocaleString('id-ID'))
     .replace('{base}', Math.round(res.hourlyBase).toLocaleString('id-ID'))
-    .replace('{hrs}', formatHoursNum(state.overtimeHours))
+    .replace('{hrs}', formatHoursNum(Number(draft.hours)))
     .replace('{pts}', formatHoursNum(res.totalPoints))
     .replace('{total}', Math.round(res.totalPay).toLocaleString('id-ID'));
   try {
@@ -440,15 +613,17 @@ el('copySummary').onclick = async () => {
     area.select();
     const ok = document.execCommand('copy');
     area.remove();
-    showToast(ok ? t.copied : t.copyFallback);
+    showToast(ok ? t.copied : t.copyFailed);
   } catch {
-    showToast(t.copyFallback);
+    showToast(t.copyFailed);
   }
 };
 
 el('resetBtn').onclick = () => {
   lastUndoSnapshot = { ...state };
   state = normalizeConfig(DEFAULT_STATE);
+  draft.wage = String(state.monthlyWage);
+  draft.hours = String(state.overtimeHours);
   saveState();
   render();
   showToast(messages[currentLang()].resetDone, { durationMs: 4200, canUndo: true });
@@ -457,6 +632,8 @@ el('resetBtn').onclick = () => {
 undoBtn.onclick = () => {
   if (!lastUndoSnapshot) return;
   state = normalizeConfig(lastUndoSnapshot);
+  draft.wage = String(state.monthlyWage);
+  draft.hours = String(state.overtimeHours);
   lastUndoSnapshot = null;
   saveState();
   render();
@@ -487,3 +664,17 @@ window.addEventListener('unhandledrejection', () => {
 });
 
 translate();
+
+// Anchor the original step at the accepted amount. Keep the window while
+// dragging so the opposite arrow can return to the starting amount.
+function syncAmountRange(range, value, low, high, step) {
+  const ticks = n => Math.floor(n / step + 1e-8);
+  const offset = (value - Number(range.min)) / step;
+  if (Number(range.step) !== step || value < Number(range.min) ||
+      value > Number(range.max) || Math.abs(offset - Math.round(offset)) > 1e-8) {
+    range.step = String(step);
+    range.min = String(+(value - Math.max(0, ticks(value - low)) * step).toFixed(8));
+    range.max = String(+(value + Math.max(0, ticks(high - value)) * step).toFixed(8));
+  }
+  range.value = String(value);
+}

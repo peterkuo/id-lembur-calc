@@ -399,6 +399,57 @@ test('preview server allows every local asset referenced by index.html and sw.js
   }
 });
 
+test('calculator-kit single-engine LAW_META, reviewDue banner, strict retraction and float-tie regression', () => {
+  assert.ok(calc.LAW_META);
+  for (const key of ['region', 'taxYear', 'effectiveFrom', 'reviewDue', 'authority', 'officialUrl']) {
+    assert.ok(calc.LAW_META[key], 'LAW_META missing ' + key);
+  }
+  assert.equal(calc.LAW_META.region, 'ID');
+  assert.equal(calc.LAW_META.reviewDue, '2027-01-01');
+  assert.equal(calc.checkReviewNotice(new Date('2026-12-31T12:00:00Z')).due, false);
+  assert.equal(calc.checkReviewNotice(new Date('2027-01-02T12:00:00Z')).due, true);
+
+  // Historical float-tie regression (bnd-557): 750 * 10.03 = 7522.5 -> HALF_UP 7523 (old float gave 7522)
+  const tie = calc.computeLembur({
+    monthlyWage: 173000,
+    overtimeHours: 5.01,
+    schedule: '5day',
+    dayType: 'shortest',
+    wageBasis: '75'
+  });
+  assert.equal(tie.config.schedule, '6day');
+  assert.equal(tie.hourlyBase, 750);
+  assert.equal(tie.totalPay, 7523);
+
+  // Strict retraction on invalid inputs & post-window evaluationDate
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '', hours: '2' }).ok, false);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '-1', hours: '2' }).ok, false);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '1.5', hours: '2' }).ok, false);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', hours: '24.01' }).ok, false);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', hours: '1.234' }).ok, false);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', hours: '2' }, { evaluationDate: '2027-01-01' }).ok, false);
+
+  // Recovery and exact LAW-SPEC Case 1–5 verification
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', dayType: 'workday', workWeekDays: '5', wageBasis: '100', hours: '2' }).outputs.overtimePayIdr, 87500);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', dayType: 'workday', workWeekDays: '5', wageBasis: '100', hours: '4' }).outputs.overtimePayIdr, 187500);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', dayType: 'holiday', workWeekDays: '5', wageBasis: '100', hours: '10' }).outputs.overtimePayIdr, 575000);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '4325000', dayType: 'holiday', workWeekDays: '6', wageBasis: '100', hours: '9' }).outputs.overtimePayIdr, 525000);
+  assert.equal(calc.evaluateStrict({ monthlyWageIdr: '8650000', dayType: 'workday', workWeekDays: '5', wageBasis: '100', hours: '1' }).outputs.overtimePayIdr, 75000);
+
+  // Zero wage guard (no division by zero)
+  const zeroWage = calc.evaluateStrict({ monthlyWageIdr: '0', dayType: 'workday', workWeekDays: '5', wageBasis: '100', hours: '3' });
+  assert.equal(zeroWage.ok, true);
+  assert.equal(zeroWage.outputs.overtimePayIdr, 0);
+  assert.equal(zeroWage.outputs.wageShareTenthsPct, 0);
+
+  // Single-engine bundles present in index.html, sw.js and offline.html
+  const html = read('index.html');
+  const off = read('offline.html');
+  assert.ok(html.includes('src="./calc-kit.js"') && html.includes('src="./calc-descriptor.js"'));
+  assert.ok(off.includes('CalculatorKit') && off.includes('CalculatorDescriptor'));
+  assert.ok(read('sw.js').includes("'./calc-kit.js'") && read('sw.js').includes("'./calc-descriptor.js'"));
+});
+
 test('interactive controls with ids in index.html are wired in scripts', () => {
   const html = read('index.html');
   const scripts = readdirSync('.').filter(f => f.endsWith('.js') && f !== 'sw.js').map(read).join('\n');

@@ -1,6 +1,6 @@
 # id-lembur-calc 專案知識庫
 
-> 最後壓縮日期：2026-12-27
+> 最後壓縮日期：2027-01-01
 > 本檔為 `id-lembur-calc` 專案專屬知識（純標準 Markdown、隨專案 Git 保存，換任何 AI 皆可無痛接手；壓縮後建議 ≤ 150 行）。完整規則見 `../webapp-kit/docs/KNOWLEDGE.md`。
 
 ## ⚠️ 待裁決衝突／待確認是否過時
@@ -28,6 +28,8 @@
 ## ⭐ 第三層：核心決策與踩坑解法
 
 ### 關鍵決策
+- `2027-01-01`｜A 軌 `calculator-kit` 單引擎同位取代（`v003`）｜以 `tools/calculator-kit/descriptor.json` 為單一法規與公式來源，編譯產出 `calc-kit.js`、`calc-descriptor.js` 與 `tools/oracles/index.json`（11 筆獨立 Oracle）；`calc.js` 改為極薄相容轉接層並匯出標準 `LAW_META`（`reviewDue: 2027-01-01`），完整保留 `id-lembur-calc.state.v1` 儲存鍵、`syncAmountRange`（`ID-LEMBUR-CALC-P1-001`）與既有 UI 賣點；桌機 `>=960px` 升級雙欄一屏，手機頁首壓至 `44px`。
+- `2027-01-01`｜抓出舊版浮點半數誤差並入帳回歸（`PP35-FLOAT-HALF-TIE-501`）｜10,000 組三方對拍發現舊版 `calc.js` 於 `monthlyWageIdr=173000, shortest, 75%, 5.01h`（精確值 `750 × 10.03 = 7522.5`）因 IEEE-754 浮點得出 `7522`；新 BigInt `HALF_UP` 引擎精確進位至 `7523`，已納入永久 Oracle。
 - `2026-12-27`｜純內聯 SVG 分時倍率柱狀圖｜每個小時以獨立柱體呈現對應倍率（1.5× / 2× / 3× / 4×），並以虛線槽標出超出法定每日上限時數，支援直接在圖上點選調整加班時數，完全不依賴外部圖表庫。
 
 ### 🚫 故意不做／已否決方案

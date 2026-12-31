@@ -1,0 +1,64 @@
+{
+  "version": "1.0.0",
+  "sourceVersion": "calculator-kit-1.1.0",
+  "shared": [
+    "calc-kit.js",
+    "tools/calculator-kit/calc-kit.css",
+    "tools/calculator-kit/runtime/json-schema-check.mjs",
+    "tools/calculator-kit/runtime/numeric.mjs",
+    "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/guardrails.mjs",
+    "tools/calculator-kit/runtime/primitives.mjs",
+    "tools/calculator-kit/runtime/validate.mjs",
+    "tools/calculator-kit/runtime/engine.mjs",
+    "tools/calculator-kit/runtime/runtime-ui.mjs"
+  ],
+  "artifacts": [
+    "calc-descriptor.js",
+    "tools/calculator-kit/descriptor.json",
+    "tools/calculator-kit/calculator-kit.lock.json",
+    "tools/oracles/index.json"
+  ],
+  "checks": {
+    "amountInput": {
+      "kind": "amount",
+      "basis": "ID-LEMBUR-AMOUNT-001: Whole non-negative IDR up to 500,000,000 rejecting fractions and malformed separators",
+      "regional": true
+    },
+    "monthlyWageField": {
+      "kind": "field",
+      "basis": "ID-LEMBUR-FIELD-WAGE-001: Invalid monthlyWageIdr retracts overtimePayIdr and recovers cleanly",
+      "regional": true
+    },
+    "hoursField": {
+      "kind": "field",
+      "basis": "ID-LEMBUR-FIELD-HOURS-001: Overtime hours accept up to 2 decimal places (0..24) and retract invalid values",
+      "regional": true
+    },
+    "weekdayFirstHourThreshold": {
+      "kind": "boundary",
+      "basis": "PP-35-2021-WD-1H: Weekday multiplier steps from 1.5x to 2.0x strictly after hour 1",
+      "regional": true
+    },
+    "holiday5dayTier9Threshold": {
+      "kind": "boundary",
+      "basis": "PP-35-2021-HOL5-TIER: 5-day holiday steps 2x (1-8h), 3x (9h), 4x (10+h)",
+      "regional": true
+    },
+    "holiday6dayTier8Threshold": {
+      "kind": "boundary",
+      "basis": "PP-35-2021-HOL6-TIER: 6-day holiday steps 2x (1-7h), 3x (8h), 4x (9+h)",
+      "regional": true
+    },
+    "shortestDayTier6Threshold": {
+      "kind": "boundary",
+      "basis": "PP-35-2021-SHORTEST-TIER: Shortest workday holiday forces 6-day 2x (1-5h), 3x (6h), 4x (7+h)",
+      "regional": true
+    },
+    "statutoryRuleSetExpiry": {
+      "kind": "boundary",
+      "basis": "PP-35-2021-WINDOW: Half-open active window [2021-02-02, 2027-01-01) blocks unverified post-window dates",
+      "regional": true
+    }
+  }
+}
